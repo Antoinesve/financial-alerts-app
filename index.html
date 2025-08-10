@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Finance Alerts — MVP</title>
+  <style>
+    body{font-family:Inter,system-ui,Arial;background:#f6f7fb;margin:0;padding:20px;color:#111}
+    .container{max-width:1000px;margin:0 auto}
+    .card{background:#fff;padding:18px;border-radius:10px;box-shadow:0 6px 24px rgba(16,24,40,0.06);margin-bottom:18px}
+    h1{margin:0 0 8px}
+    .row{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+    input,select,button{padding:8px;border-radius:8px;border:1px solid #e6e9ef;font-size:14px}
+    button{cursor:pointer;background:#0b74ff;color:#fff;border:none}
+    ul{padding-left:18px}
+    pre{background:#0b1220;color:#e6eef7;padding:12px;border-radius:8px;overflow:auto}
+    .muted{color:#666;font-size:13px}
+    #log{max-height:200px;overflow:auto;background:#fbfdfe;padding:8px;border-radius:8px;border:1px solid #eef2f6}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>Finance Alerts — MVP</h1>
+      <div class="muted">Prototype: agrège news & cours, calcule signaux (placer/retirer) et envoie notifications par email.</div>
+    </div>
+
+    <div class="card">
+      <h3>1) Surveiller un actif</h3>
+      <div class="row">
+        <select id="marketType">
+          <option value="crypto">Crypto</option>
+          <option value="stock">Action</option>
+        </select>
+        <input id="assetSymbol" placeholder="ex: bitcoin ou MSFT" />
+        <button id="addAssetBtn">Ajouter</button>
+      </div>
+      <ul id="assetsList"></ul>
+    </div>
+
+    <div class="card">
+      <h3>2) Configuration notifications (email)</h3>
+      <div class="row">
+        <input id="emailInput" placeholder="ton.email@example.com" />
+        <button id="saveEmailBtn">Enregistrer</button>
+      </div>
+      <div class="muted">Les emails sont envoyés par le backend (SMTP). Les clés restent côté serveur.</div>
+    </div>
+
+    <div class="card">
+      <h3>3) Actions</h3>
+      <div class="row">
+        <button id="fetchNowBtn">Forcer récupération (news + cours)</button>
+        <button id="backtestBtn" style="background:#059669">Lancer backtest (serveur)</button>
+      </div>
+      <div id="log"></div>
+    </div>
+
+    <div class="card">
+      <h3>4) Simulateur d'alerte</h3>
+      <div class="row">
+        <input id="simAsset" placeholder="asset (bitcoin or MSFT)" />
+        <select id="simAction"><option value="buy">placer</option><option value="sell">retirer</option></select>
+        <button id="simBtn">Simuler alerte</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Notes & instructions</h3>
+      <ol>
+        <li>Déploie le backend (node) et renseigne les variables d'environnement (voir README).</li>
+        <li>Frontend communique avec le backend sur /api/* (par défaut sur la même origine).</li>
+        <li>Par défaut, si le backend n'a pas de clés, il marche en <strong>mode mock</strong> (simulation).</li>
+      </ol>
+    </div>
+  </div>
+
+<script>
+const assets = [];
+function renderAssets(){
+  const ul = document.getElementById('assetsList');
+  ul.innerHTML = '';
+  if(assets.length===0){ ul.innerHTML='<li class="muted">Aucun actif</li>'; return; }
+  assets.forEach((a, i)=>{
+    const li = document.createElement('li');
+    li.textContent = a.market + ' • ' + a.symbol;
+    const btn = document.createElement('button');
+    btn.style.marginLeft='8px';
+    btn.textContent='Supprimer';
+    btn.addEventListener('click', ()=>{ assets.splice(i,1); renderAssets(); });
+    li.appendChild(btn);
+    ul.appendChild(li);
+  });
+}
+
+document.getElementById('addAssetBtn').addEventListener('click', ()=>{
+  const symbol = document.getElementById('assetSymbol').value.trim();
+  const market = document.getElementById('marketType').value;
+  if(!symbol) return alert('Entrez un symbole');
+  assets.push({market, symbol});
+  renderAssets();
+  document.getElementById('assetSymbol').value='';
+});
+
+document.getElementById('saveEmailBtn').addEventListener('click', async ()=>{
+  const email = document.getElementById('emailInput').value.trim();
+  if(!email) return alert('Email requis');
+  const r = await fetch('/api/config', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({email})});
+  const j = await r.json();
+  alert(j.ok ? 'Email enregistré' : ('Erreur: '+(j.error||'unknown')));
+});
+
+document.getElementById('fetchNowBtn').addEventListener('click', async ()=>{
+  const r = await fetch('/api/fetch-now');
+  const j = await r.json();
+  log('Fetch: ' + JSON.stringify(j).slice(0,300));
+});
+
+document.getElementById('backtestBtn').addEventListener('click', async ()=>{
+  const r = await fetch('/api/backtest', {method:'POST'});
+  const j = await r.json();
+  log('Backtest: ' + JSON.stringify(j).slice(0,500));
+});
+
+document.getElementById('simBtn').addEventListener('click', async ()=>{
+  const asset = document.getElementById('simAsset').value.trim();
+  const action = document.getElementById('simAction').value;
+  if(!asset) return alert('Asset requis');
+  const r = await fetch('/api/simulate-alert', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({asset,action})});
+  const j = await r.json();
+  alert(j.ok ? 'Alerte simulée' : 'Erreur');
+});
+
+function log(msg){
+  const el = document.getElementById('log');
+  el.innerHTML = '<div>['+new Date().toLocaleTimeString()+'] '+msg+'</div>' + el.innerHTML;
+}
+
+renderAssets();
+</script>
+</body>
+</html>
